@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b2e">
+<title>Telecomando tombola</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  body {
+    height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button { font: inherit; color: inherit; border: 0; border-radius: 14px; background: var(--pine-line); cursor: pointer; }
+  button:active { filter: brightness(1.2); }
+  button:disabled { opacity: 0.4; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .logo { width: 110px; }
+  #reset { padding: 0 14px; height: 44px; background: none; border: 1.5px solid var(--pine-line); font-weight: 600; }
+
+  .history { flex: 1; min-height: 60px; overflow-y: auto; }
+  .hint { color: var(--mist); font-size: 15px; margin-bottom: 8px; }
+  #list { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 3px; }
+  #list button { height: 50px; background: var(--paper); color: var(--ink); font-size: 23px; font-weight: 800; }
+  #list button:first-child { background: var(--red); color: #fff; }
+  #list button.editing { outline: 4px solid var(--gold); }
+
+  .entry { background: var(--pine-deep); border-radius: 18px; padding: 10px 16px; text-align: center; }
+  #label { color: var(--mist); font-size: 16px; min-height: 1.4em; }
+  #label.error { color: var(--gold); font-weight: 700; }
+  #value { font-size: 60px; font-weight: 800; line-height: 1.1; height: 1.1em; }
+  #value.blank { color: var(--pine-line); }
+
+  .edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .edit button { height: 48px; font-size: 17px; font-weight: 700; }
+  #remove { background: var(--red); color: #fff; }
+
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .keys button { height: clamp(50px, 8.4dvh, 70px); font-size: 28px; font-weight: 700; }
+  .keys #ok { background: var(--gold); color: var(--ink); font-size: 19px; font-weight: 800; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="logo" role="img" aria-label="Movimento Giovanile"></span>
+    <button id="reset" hidden>Nuova partita</button>
+  </header>
+
+  <section class="history">
+    <p class="hint" id="hint"></p>
+    <div id="list"></div>
+  </section>
+
+  <div class="entry">
+    <p id="label" role="status"></p>
+    <p id="value"></p>
+  </div>
+
+  <div class="edit" id="edit" hidden>
+    <button id="remove"></button>
+    <button id="cancel">Annulla</button>
+  </div>
+
+  <div class="keys" id="keys">
+    <button>1</button><button>2</button><button>3</button>
+    <button>4</button><button>5</button><button>6</button>
+    <button>7</button><button>8</button><button>9</button>
+    <button id="back" aria-label="Cancella cifra">⌫</button><button>0</button><button id="ok"></button>
+  </div>
+
+<script type="module">
+  import { connect } from '/live.js'
+
+  const $ = (id) => document.getElementById(id)
+
+  let pin = localStorage.getItem('pin')
+  let unlocked = false
+  let numbers = []
+  let typed = ''
+  let editing = null // number being corrected
+  let error = ''
+  let online = false
+  let busy = false
+
+  async function send(action, body = {}, usedPin = pin) {
+    busy = true
+    error = ''
+    render()
+    try {
+      const res = await fetch(`/api/${action}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-pin': usedPin },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(6000),
+      })
+      const data = await res.json()
+      if (res.status === 401) lock()
+      if (!res.ok) { error = data.error; return false }
+      numbers = data.numbers
+      return true
+    } catch {
+      error = 'Nessuna risposta, riprova'
+      return false
+    } finally {
+      busy = false
+      render()
+    }
+  }
+
+  function lock() {
+    unlocked = false
+    localStorage.removeItem('pin')
+    typed = ''
+    editing = null
+  }
+
+  async function confirmEntry() {
+    if (busy || !typed) return
+    if (!unlocked) {
+      const tried = typed
+      if (await send('check', {}, tried)) {
+        pin = tried
+        unlocked = true
+        localStorage.setItem('pin', pin)
+      }
+      typed = ''
+      return render()
+    }
+    const n = Number(typed)
+    const done = editing === null
+      ? await send('add', { n })
+      : await send('change', { from: editing, to: n })
+    if (done) editing = null
+    // Keep the digits after a network error so they can be sent again.
+    if (done || !error.startsWith('Nessuna')) typed = ''
+    render()
+  }
+
+  function press(digit) {
+    if (busy) return
+    error = ''
+    if (typed.length < (unlocked ? 2 : 4)) typed += digit
+    if (unlocked) typed = typed.replace(/^0/, '')
+    render()
+  }
+
+  function erase() {
+    if (busy) return
+    error = ''
+    typed = typed.slice(0, -1)
+    render()
+  }
+
+  function edit(n) {
+    if (busy) return
+    editing = n
+    typed = ''
+    error = ''
+    render()
+  }
+
+  async function removeNumber() {
+    if (await send('remove', { n: editing })) edit(null)
+  }
+
+  async function newGame() {
+    if (confirm(`Iniziare una nuova partita? I ${numbers.length} numeri usciti verranno cancellati.`)) {
+      if (await send('reset')) edit(null)
+    }
+  }
+
+  function render() {
+    // Someone else may have removed the number we were correcting.
+    if (editing !== null && !numbers.includes(editing)) editing = null
+
+    const label = !unlocked ? 'Inserisci il PIN'
+      : editing !== null ? `Correggi il ${editing}: digita il numero giusto`
+      : 'Digita il numero estratto'
+    $('label').textContent = error || (online ? label : 'Non connesso, sto riprovando…')
+    $('label').classList.toggle('error', Boolean(error) || !online)
+
+    $('value').textContent = typed || '–'
+    $('value').classList.toggle('blank', !typed)
+
+    $('hint').textContent = !unlocked ? 'Il PIN è scritto sul computer, dove hai avviato la tombola.'
+      : numbers.length ? `${numbers.length} usciti. Tocca un numero per correggerlo o eliminarlo.`
+      : 'I numeri usciti appariranno qui.'
+
+    $('list').hidden = !unlocked
+    $('list').replaceChildren(...numbers.toReversed().map((n) => {
+      const button = document.createElement('button')
+      button.textContent = n
+      button.classList.toggle('editing', n === editing)
+      button.onclick = () => edit(n === editing ? null : n)
+      return button
+    }))
+
+    $('edit').hidden = editing === null
+    $('remove').textContent = `Elimina il ${editing}`
+    $('remove').disabled = busy || !online
+    $('reset').hidden = !unlocked || !numbers.length
+    $('reset').disabled = busy || !online
+    $('ok').textContent = !unlocked ? 'Entra' : editing !== null ? 'Salva' : 'Aggiungi'
+    $('ok').disabled = busy || !online || !typed
+  }
+
+  for (const button of $('keys').querySelectorAll('button:not([id])')) {
+    button.onclick = () => press(button.textContent)
+  }
+  $('back').onclick = erase
+  $('ok').onclick = confirmEntry
+  $('remove').onclick = removeNumber
+  $('cancel').onclick = () => edit(null)
+  $('reset').onclick = newGame
+
+  // Physical keyboard, when the remote is open on a computer.
+  addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (/^\d$/.test(event.key)) press(event.key)
+    else if (event.key === 'Backspace') erase()
+    else if (event.key === 'Escape') edit(null)
+    else if (event.key === 'Enter') confirmEntry()
+    else return
+    event.preventDefault()
+  })
+
+  connect({
+    onState: (state) => {
+      const changed = state.numbers.join() !== numbers.join()
+      numbers = state.numbers
+      if (changed) render()
+    },
+    onOnline: (value) => {
+      if (value === online) return
+      online = value
+      render()
+      if (online && pin && !unlocked && !busy) unlockWithSavedPin()
+    },
+  })
+
+  async function unlockWithSavedPin() {
+    unlocked = await send('check')
+    render()
+  }
+
+  render()
+</script>
+</body>
+</html>

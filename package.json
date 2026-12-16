@@ -1,0 +1,12 @@
+{
+  "name": "tombola-movi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tabellone della tombola di Natale del Movi, con telecomando da telefono",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

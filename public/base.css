@@ -1,0 +1,34 @@
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/font.woff2') format('woff2');
+  font-weight: 200 800;
+}
+
+:root {
+  --pine: #0f3b2e;
+  --pine-deep: #0a2a21;
+  --pine-line: #2c5c4c;
+  --mist: #a9c7b9;
+  --paper: #fff8ea;
+  --ink: #2b1719;
+  --red: #d6282f;
+  --gold: #f3b93f;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  background: var(--pine);
+  color: var(--paper);
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.logo {
+  display: block;
+  aspect-ratio: 519 / 167;
+  background: var(--paper);
+  mask: url('/logo.png') center / contain no-repeat;
+  -webkit-mask: url('/logo.png') center / contain no-repeat;
+}
