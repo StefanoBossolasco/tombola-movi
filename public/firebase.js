@@ -6,7 +6,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebas
 import {
   doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, updateDoc,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js'
-import { apply } from './game.js'
+import { apply } from './game.js?v=3'
 
 // Web config, not a secret: access is controlled by the Firestore rules.
 const app = initializeApp({

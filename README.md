@@ -25,7 +25,8 @@ da solo; i numeri non si perdono.
 
 Pagine statiche su GitHub Pages; ogni partita è il documento Firestore `tombola/{codice}` del progetto Firebase
 `dashboardmovi`. Chi conosce il codice può leggere e modificare la partita; non si possono elencare le partite. Le regole sono in `firestore.rules` di DashboardMovi (copia di riferimento in `firestore.rules` qui).
-Ogni push su `main` esegue i test e pubblica la cartella `public` (`.github/workflows/pages.yml`).
+Ogni push su `main` esegue i test e pubblica la cartella `public` (`.github/workflows/pages.yml`). Quando cambi
+`firebase.js` o `game.js`, aumenta il `?v=` negli import: GitHub Pages fa tenere i file in cache per 10 minuti.
 
 ## Sviluppo
 
