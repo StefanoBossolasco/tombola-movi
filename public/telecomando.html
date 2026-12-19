@@ -49,6 +49,10 @@
 
   .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .keys button { height: clamp(50px, 8.4dvh, 70px); font-size: 28px; font-weight: 700; }
+  .login { flex: 1; display: grid; align-content: center; gap: 20px; text-align: center; font-size: 18px; color: var(--mist); }
+  .login button { height: 60px; background: var(--gold); color: var(--ink); font-size: 20px; font-weight: 800; }
+  .account { color: var(--mist); font-size: 14px; text-align: center; }
+  .account button { background: none; text-decoration: underline; font-size: 14px; color: var(--mist); padding: 6px; }
   .keys #ok { background: var(--gold); color: var(--ink); font-size: 19px; font-weight: 800; }
 </style>
 </head>
@@ -58,12 +62,17 @@
     <button id="reset" hidden>Nuova partita</button>
   </header>
 
+  <section class="login" id="login" hidden>
+    <p>Accedi con l'account Google di DashboardMovi per inserire i numeri.</p>
+    <button id="google">Accedi con Google</button>
+  </section>
+
   <section class="history">
     <p class="hint" id="hint"></p>
     <div id="list"></div>
   </section>
 
-  <div class="entry">
+  <div class="entry" id="entry">
     <p id="label" role="status"></p>
     <p id="value"></p>
   </div>
@@ -80,13 +89,14 @@
     <button id="back" aria-label="Cancella cifra">⌫</button><button>0</button><button id="ok"></button>
   </div>
 
+  <p class="account" id="account" hidden><span id="email"></span> · <button id="logout">Esci</button></p>
+
 <script type="module">
-  import { connect } from '/live.js'
+  import { change, logIn, logOut, watchGame, watchUser } from '/firebase.js'
 
   const $ = (id) => document.getElementById(id)
 
-  let pin = localStorage.getItem('pin')
-  let unlocked = false
+  let user // undefined while loading, null when signed out
   let numbers = []
   let typed = ''
   let editing = null // number being corrected
@@ -94,24 +104,15 @@
   let online = false
   let busy = false
 
-  async function send(action, body = {}, usedPin = pin) {
+  async function send(action, args) {
     busy = true
     error = ''
     render()
     try {
-      const res = await fetch(`/api/${action}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-pin': usedPin },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(6000),
-      })
-      const data = await res.json()
-      if (res.status === 401) lock()
-      if (!res.ok) { error = data.error; return false }
-      numbers = data.numbers
+      numbers = await change(action, args)
       return true
-    } catch {
-      error = 'Nessuna risposta, riprova'
+    } catch (e) {
+      error = e.message
       return false
     } finally {
       busy = false
@@ -119,25 +120,8 @@
     }
   }
 
-  function lock() {
-    unlocked = false
-    localStorage.removeItem('pin')
-    typed = ''
-    editing = null
-  }
-
   async function confirmEntry() {
-    if (busy || !typed) return
-    if (!unlocked) {
-      const tried = typed
-      if (await send('check', {}, tried)) {
-        pin = tried
-        unlocked = true
-        localStorage.setItem('pin', pin)
-      }
-      typed = ''
-      return render()
-    }
+    if (busy || !typed || !user) return
     const n = Number(typed)
     const done = editing === null
       ? await send('add', { n })
@@ -149,10 +133,9 @@
   }
 
   function press(digit) {
-    if (busy) return
+    if (busy || !user) return
     error = ''
-    if (typed.length < (unlocked ? 2 : 4)) typed += digit
-    if (unlocked) typed = typed.replace(/^0/, '')
+    if (typed.length < 2) typed = (typed + digit).replace(/^0/, '')
     render()
   }
 
@@ -181,24 +164,43 @@
     }
   }
 
+  async function signIn() {
+    error = ''
+    try {
+      await logIn()
+    } catch (e) {
+      if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+        error = 'Accesso non riuscito, riprova'
+        console.error(e)
+      }
+    }
+    render()
+  }
+
   function render() {
     // Someone else may have removed the number we were correcting.
     if (editing !== null && !numbers.includes(editing)) editing = null
 
-    const label = !unlocked ? 'Inserisci il PIN'
-      : editing !== null ? `Correggi il ${editing}: digita il numero giusto`
-      : 'Digita il numero estratto'
+    const signedIn = Boolean(user)
+    $('login').hidden = user !== null
+    for (const id of ['entry', 'keys']) $(id).hidden = !signedIn
+    $('account').hidden = !signedIn
+    $('email').textContent = user?.email ?? ''
+    $('google').textContent = error && user === null ? error : 'Accedi con Google'
+
+    const label = editing !== null ? `Correggi il ${editing}: digita il numero giusto` : 'Digita il numero estratto'
     $('label').textContent = error || (online ? label : 'Non connesso, sto riprovando…')
     $('label').classList.toggle('error', Boolean(error) || !online)
 
     $('value').textContent = typed || '–'
     $('value').classList.toggle('blank', !typed)
 
-    $('hint').textContent = !unlocked ? 'Il PIN è scritto sul computer, dove hai avviato la tombola.'
-      : numbers.length ? `${numbers.length} usciti. Tocca un numero per correggerlo o eliminarlo.`
+    $('hint').hidden = !signedIn
+    $('hint').textContent = numbers.length
+      ? `${numbers.length} usciti. Tocca un numero per correggerlo o eliminarlo.`
       : 'I numeri usciti appariranno qui.'
 
-    $('list').hidden = !unlocked
+    $('list').hidden = !signedIn
     $('list').replaceChildren(...numbers.toReversed().map((n) => {
       const button = document.createElement('button')
       button.textContent = n
@@ -207,12 +209,12 @@
       return button
     }))
 
-    $('edit').hidden = editing === null
+    $('edit').hidden = !signedIn || editing === null
     $('remove').textContent = `Elimina il ${editing}`
     $('remove').disabled = busy || !online
-    $('reset').hidden = !unlocked || !numbers.length
+    $('reset').hidden = !signedIn || !numbers.length
     $('reset').disabled = busy || !online
-    $('ok').textContent = !unlocked ? 'Entra' : editing !== null ? 'Salva' : 'Aggiungi'
+    $('ok').textContent = editing !== null ? 'Salva' : 'Aggiungi'
     $('ok').disabled = busy || !online || !typed
   }
 
@@ -224,10 +226,12 @@
   $('remove').onclick = removeNumber
   $('cancel').onclick = () => edit(null)
   $('reset').onclick = newGame
+  $('google').onclick = signIn
+  $('logout').onclick = () => { edit(null); logOut() }
 
   // Physical keyboard, when the remote is open on a computer.
   addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.metaKey || event.ctrlKey || event.altKey || !user) return
     if (/^\d$/.test(event.key)) press(event.key)
     else if (event.key === 'Backspace') erase()
     else if (event.key === 'Escape') edit(null)
@@ -236,24 +240,15 @@
     event.preventDefault()
   })
 
-  connect({
-    onState: (state) => {
-      const changed = state.numbers.join() !== numbers.join()
-      numbers = state.numbers
-      if (changed) render()
-    },
-    onOnline: (value) => {
-      if (value === online) return
-      online = value
-      render()
-      if (online && pin && !unlocked && !busy) unlockWithSavedPin()
-    },
-  })
-
-  async function unlockWithSavedPin() {
-    unlocked = await send('check')
+  watchUser((value) => {
+    user = value
+    error = ''
     render()
-  }
+  })
+  watchGame({
+    onState: (value) => { numbers = value; render() },
+    onOnline: (value) => { online = value; render() },
+  })
 
   render()
 </script>

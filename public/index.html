@@ -117,7 +117,7 @@
   <div class="offline" id="offline" hidden>Connessione persa, sto riprovando…</div>
 
 <script type="module">
-  import { connect } from '/live.js'
+  import { watchGame } from '/firebase.js'
 
   const $ = (id) => document.getElementById(id)
   const cells = []
@@ -140,7 +140,7 @@
 
   let shown // last number on screen; undefined until the first update
 
-  function render({ numbers, remote }) {
+  function render(numbers) {
     const last = numbers.at(-1)
     const isNew = shown !== undefined && last !== undefined && last !== shown
 
@@ -169,13 +169,22 @@
 
     $('count').textContent = numbers.length
     $('remote').hidden = numbers.length > 0
-    $('remote').textContent = `Telecomando: ${remote}`
+    $('remote').textContent = `Telecomando: ${location.host}/telecomando`
     shown = last ?? null
   }
 
-  connect({ onState: render, onOnline: (online) => { $('offline').hidden = online } })
+  // Hide the warning at once when back online, show it only after a few seconds offline.
+  let offlineTimer
+  watchGame({
+    onState: render,
+    onOnline: (online) => {
+      clearTimeout(offlineTimer)
+      if (online) $('offline').hidden = true
+      else offlineTimer = setTimeout(() => { $('offline').hidden = false }, 4000)
+    },
+  })
 
-  // Keep the screen on. Browsers allow this on localhost.
+  // Keep the screen on (needs https or localhost).
   async function stayAwake() {
     if (document.visibilityState !== 'visible') return
     try { await navigator.wakeLock?.request('screen') } catch { /* not available */ }

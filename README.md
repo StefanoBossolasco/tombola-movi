@@ -1,20 +1,11 @@
 # Tombola Movi
 
-Tabellone per la tombola di Natale del Movimento Giovanile. Il computer collegato al proiettore mostra i 90 numeri e gli
-ultimi 5 usciti; dal telefono si inseriscono, correggono ed eliminano i numeri.
+Tabellone per la tombola di Natale del Movimento Giovanile, online su https://tombolatamovi.stefanobossolasco.me.
 
-## Avvio
-
-Serve [Node.js](https://nodejs.org) 20 o più recente. Non c'è nulla da installare e non serve internet.
-
-```bash
-npm start
-```
-
-Il terminale mostra gli indirizzi e il PIN:
-
-1. **Tabellone**: sul computer apri http://localhost:3000 e metti il browser a schermo intero.
-2. **Telecomando**: sul telefono apri l'indirizzo che finisce con `/t` e inserisci il PIN.
+- **Tabellone** (computer collegato al proiettore): https://tombolatamovi.stefanobossolasco.me, a schermo intero. Mostra
+  i 90 numeri e gli ultimi 5 usciti. Chiunque può aprirlo, anche dal proprio telefono.
+- **Telecomando** (telefono): https://tombolatamovi.stefanobossolasco.me/telecomando. Si entra con Google: possono
+  inserire numeri solo gli amministratori di DashboardMovi.
 
 ## Durante la serata
 
@@ -22,15 +13,20 @@ Il terminale mostra gli indirizzi e il PIN:
 - **Correggere o eliminare**: tocca il numero nell'elenco, poi digita quello giusto oppure premi Elimina.
 - **Nuova partita**: cancella tutti i numeri, dopo una conferma.
 
-I numeri sono salvati in `data/partita.json`: se il computer si riavvia, `npm start` riprende da dove eri.
+Serve internet sia sul computer sia sul telefono. Se la connessione cade, il tabellone mostra un avviso e si riaggancia
+da solo; i numeri non si perdono.
 
-## Se il telefono non si collega
+## Come funziona
 
-- Telefono e computer devono essere sulla stessa rete Wi-Fi.
-- Se il Mac chiede se Node può accettare connessioni in entrata, scegli Consenti.
-- Alcune reti per ospiti bloccano il traffico tra dispositivi: attiva l'hotspot del telefono e collega il computer a
-  quello. L'indirizzo cambia: lo trovi sul tabellone prima del primo numero, oppure riavviando `npm start`.
+Pagine statiche su GitHub Pages; i numeri stanno nel documento Firestore `tombola/partita` del progetto Firebase
+`dashboardmovi`. Le regole sono in `firestore.rules` di DashboardMovi (copia di riferimento in `firestore.rules` qui).
+Ogni push su `main` esegue i test e pubblica la cartella `public` (`.github/workflows/pages.yml`).
 
 ## Sviluppo
 
-`npm test` esegue i test del server. Il font Bricolage Grotesque è distribuito con licenza OFL (`public/font-LICENSE.txt`).
+```bash
+npm start   # http://localhost:3000
+npm test
+```
+
+Il font Bricolage Grotesque è distribuito con licenza OFL (`public/font-LICENSE.txt`).
