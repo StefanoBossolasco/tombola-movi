@@ -1,11 +1,12 @@
 // Da aggiungere alle regole Firestore del progetto dashboardmovi, dentro
 // "match /databases/{database}/documents { ... }", accanto agli altri match.
-// Usa la funzione isAdmin() già presente in quelle regole.
 
-    // Tombola: tutti vedono i numeri, solo gli amministratori li inseriscono.
-    match /tombola/{id} {
-      allow read: if true;
-      allow write: if isAdmin()
+    // Tombola (repo tombola-movi): ogni partita è tombola/{codice di 6 cifre}.
+    // Chi conosce il codice legge e modifica; nessuno può elencare le partite.
+    match /tombola/{code} {
+      allow get: if code.matches('[0-9]{6}');
+      allow create, update: if code.matches('[0-9]{6}')
+        && request.resource.data.keys().hasOnly(['numbers', 'updatedAt'])
         && request.resource.data.numbers is list
         && request.resource.data.numbers.size() <= 90;
     }

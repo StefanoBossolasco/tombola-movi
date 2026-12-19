@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tombola di Natale - Movi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  body {
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 27vw, 72vh);
+    gap: 2.4vw;
+    padding: 2.6vh 2vw;
+    overflow: hidden;
+  }
+
+  /* Board: laid out like the real tombolone, six cards of 15 numbers */
+  .board-area { container-type: size; min-height: 0; }
+  .board {
+    --gap: min(0.7cqw, 1cqh);
+    height: 100%;
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(2, 1fr);
+    gap: calc(var(--gap) * 3);
+  }
+  .card {
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(5, 1fr);
+    gap: var(--gap);
+  }
+  .cell {
+    display: grid;
+    place-items: center;
+    border-radius: min(1cqw, 1.4cqh);
+    background: var(--pine-deep);
+    color: #5f8c7a;
+    font-size: min(5.4cqw, 7.6cqh);
+    font-weight: 600;
+    line-height: 1;
+  }
+  .cell.out { background: var(--paper); color: var(--ink); font-weight: 800; }
+  .cell.last { background: var(--red); color: #fff; }
+
+  aside { display: flex; flex-direction: column; align-items: center; min-height: 0; }
+  h1 { font-size: min(2.5vw, 4.6vh); font-weight: 700; line-height: 1.1; text-align: center; margin-top: 2vh; }
+  .logo { width: min(15vw, 34vh); }
+
+  .last-area { flex: 1; display: grid; place-content: center; justify-items: center; gap: 3vh; min-height: 0; }
+  .big {
+    width: min(24vw, 46vh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--red);
+    font-size: min(14.5vw, 28vh);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .big.empty { background: none; border: 3px dashed var(--pine-line); }
+  .big.code { align-content: center; gap: 1vh; font-size: min(4.6vw, 8.8vh); letter-spacing: 0.04em; }
+  .big.code small { display: block; font-size: max(13px, min(1.1vw, 2vh)); font-weight: 600; letter-spacing: 0; color: var(--mist); text-align: center; }
+  .previous { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6vw; padding: 0; list-style: none; }
+  .previous li {
+    width: min(5.7vw, 11vh);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: min(3.2vw, 6.2vh);
+    font-weight: 800;
+    line-height: 1;
+  }
+  .previous li.empty { background: none; border: 2px dashed var(--pine-line); }
+
+  .count { font-size: min(2vw, 3.6vh); color: var(--mist); }
+  .count b { color: var(--gold); font-size: 1.5em; font-weight: 800; }
+  .remote { font-size: max(13px, min(1.1vw, 2vh)); color: var(--mist); text-align: center; margin-top: 0.8vh; }
+  .offline {
+    position: fixed; inset: auto 0 0; padding: 1.2vh;
+    background: var(--gold); color: var(--ink);
+    text-align: center; font-weight: 700; font-size: max(15px, 2.4vh);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pop { animation: pop 450ms cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+  }
+
+  @media (max-aspect-ratio: 1) {
+    body { grid-template: auto minmax(0, 1fr) / 1fr; gap: 2vh; }
+    aside { order: -1; }
+    .logo, h1 { display: none; }
+    .last-area { grid-auto-flow: column; align-items: center; gap: 4vw; }
+    .big { width: 26vw; font-size: 15vw; }
+    .previous li { width: 12vw; font-size: 6.6vw; }
+    .count { font-size: 4vw; margin-top: 1vh; }
+    .board-area { max-height: 130vw; }
+  }
+</style>
+</head>
+<body>
+  <main class="board-area"><div class="board" id="board"></div></main>
+  <aside>
+    <span class="logo" role="img" aria-label="Movimento Giovanile"></span>
+    <h1>Tombola di Natale</h1>
+    <div class="last-area">
+      <div class="big empty" id="big" aria-live="polite"></div>
+      <ol class="previous" id="previous" aria-label="Numeri precedenti"></ol>
+    </div>
+    <p class="count"><b id="count">0</b> usciti su 90</p>
+    <p class="remote" id="remote" hidden></p>
+  </aside>
+  <div class="offline" id="offline" hidden>Connessione persa, sto riprovando…</div>
+
+<script type="module">
+  import { createGame, gameExists, watchGame } from '/firebase.js'
+
+  const $ = (id) => document.getElementById(id)
+  const cells = []
+
+  for (const start of [1, 6, 31, 36, 61, 66]) {
+    const card = document.createElement('div')
+    card.className = 'card'
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 5; col++) {
+        const n = start + row * 10 + col
+        const cell = document.createElement('div')
+        cell.className = 'cell'
+        cell.textContent = n
+        cells[n] = cell
+        card.append(cell)
+      }
+    }
+    $('board').append(card)
+  }
+
+  let shown // last number on screen; undefined until the first update
+
+  function render(numbers) {
+    const last = numbers.at(-1)
+    const isNew = shown !== undefined && last !== undefined && last !== shown
+
+    cells.forEach((cell, n) => {
+      cell.classList.toggle('out', numbers.includes(n))
+      cell.classList.toggle('last', n === last)
+      cell.classList.toggle('pop', n === last && (isNew || cell.classList.contains('pop')))
+    })
+
+    const big = $('big')
+    big.classList.toggle('empty', last === undefined)
+    big.classList.toggle('code', last === undefined)
+    if (last === undefined) {
+      big.innerHTML = `<span><small>Codice controller</small>${code.slice(0, 3)} ${code.slice(3)}</span>`
+    } else {
+      big.textContent = last
+    }
+    if (isNew) {
+      big.classList.remove('pop')
+      void big.offsetWidth // restart the animation
+      big.classList.add('pop')
+    }
+
+    const previous = numbers.slice(-5, -1).reverse()
+    $('previous').replaceChildren(...[0, 1, 2, 3].map((i) => {
+      const li = document.createElement('li')
+      li.textContent = previous[i] ?? ''
+      li.classList.toggle('empty', previous[i] === undefined)
+      return li
+    }))
+
+    $('count').textContent = numbers.length
+    $('remote').hidden = numbers.length > 0
+    $('remote').textContent = `Sul telefono apri ${location.host}, scegli Controller e digita il codice`
+    shown = last ?? null
+  }
+
+  // Hide the warning at once when back online, show it only after a few seconds offline.
+  let offlineTimer
+  function setOnline(online) {
+    clearTimeout(offlineTimer)
+    if (online) $('offline').hidden = true
+    else offlineTimer = setTimeout(() => { $('offline').hidden = false }, 4000)
+  }
+
+  // The board keeps its code across reloads, so a refresh never loses the game.
+  let code = localStorage.getItem('tabellone')
+  async function start() {
+    try {
+      if (!code || !(await gameExists(code))) {
+        code = await createGame()
+        localStorage.setItem('tabellone', code)
+      }
+    } catch {
+      setOnline(false)
+      setTimeout(start, 3000)
+      return
+    }
+    watchGame(code, {
+      onState: (numbers) => (numbers ? render(numbers) : location.reload()),
+      onOnline: setOnline,
+    })
+  }
+  start()
+
+  // Keep the screen on (needs https or localhost).
+  async function stayAwake() {
+    if (document.visibilityState !== 'visible') return
+    try { await navigator.wakeLock?.request('screen') } catch { /* not available */ }
+  }
+  document.addEventListener('visibilitychange', stayAwake)
+  stayAwake()
+</script>
+</body>
+</html>

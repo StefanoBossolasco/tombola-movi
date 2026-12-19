@@ -2,10 +2,13 @@
 
 Tabellone per la tombola di Natale del Movimento Giovanile, online su https://tombolatamovi.stefanobossolasco.me.
 
-- **Tabellone** (computer collegato al proiettore): https://tombolatamovi.stefanobossolasco.me, a schermo intero. Mostra
-  i 90 numeri e gli ultimi 5 usciti. Chiunque può aprirlo, anche dal proprio telefono.
-- **Telecomando** (telefono): https://tombolatamovi.stefanobossolasco.me/telecomando. Si entra con Google: possono
-  inserire numeri solo gli amministratori di DashboardMovi.
+Apri il sito e scegli:
+
+- **Tabellone** sul computer collegato al proiettore, a schermo intero. Mostra i 90 numeri, gli ultimi 5 usciti e, prima
+  del primo numero, il codice di 6 cifre per collegare il telefono.
+- **Controller** sul telefono: digita il codice del tabellone e premi Collega.
+
+Ricaricare la pagina non perde nulla: il tabellone tiene il suo codice e il telefono resta collegato.
 
 ## Durante la serata
 
@@ -18,8 +21,8 @@ da solo; i numeri non si perdono.
 
 ## Come funziona
 
-Pagine statiche su GitHub Pages; i numeri stanno nel documento Firestore `tombola/partita` del progetto Firebase
-`dashboardmovi`. Le regole sono in `firestore.rules` di DashboardMovi (copia di riferimento in `firestore.rules` qui).
+Pagine statiche su GitHub Pages; ogni partita è il documento Firestore `tombola/{codice}` del progetto Firebase
+`dashboardmovi`. Chi conosce il codice può leggere e modificare la partita; non si possono elencare le partite. Le regole sono in `firestore.rules` di DashboardMovi (copia di riferimento in `firestore.rules` qui).
 Ogni push su `main` esegue i test e pubblica la cartella `public` (`.github/workflows/pages.yml`).
 
 ## Sviluppo
