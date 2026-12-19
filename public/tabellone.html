@@ -183,9 +183,13 @@
   // Hide the warning at once when back online, show it only after a few seconds offline.
   let offlineTimer
   function setOnline(online) {
-    clearTimeout(offlineTimer)
-    if (online) $('offline').hidden = true
-    else offlineTimer = setTimeout(() => { $('offline').hidden = false }, 4000)
+    if (online) {
+      clearTimeout(offlineTimer)
+      offlineTimer = undefined
+      $('offline').hidden = true
+    } else if (!offlineTimer) {
+      offlineTimer = setTimeout(() => { $('offline').hidden = false }, 4000)
+    }
   }
 
   // The board keeps its code across reloads, so a refresh never loses the game.
