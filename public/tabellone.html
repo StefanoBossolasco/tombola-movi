@@ -80,7 +80,7 @@
 
   .count { font-size: min(2vw, 3.6vh); color: var(--mist); }
   .count b { color: var(--gold); font-size: 1.5em; font-weight: 800; }
-  .remote { font-size: max(13px, min(1.1vw, 2vh)); color: var(--mist); text-align: center; margin-top: 0.8vh; }
+  .big { cursor: pointer; }
   .offline {
     position: fixed; inset: auto 0 0; padding: 1.2vh;
     background: var(--gold); color: var(--ink);
@@ -114,7 +114,6 @@
       <ol class="previous" id="previous" aria-label="Numeri precedenti"></ol>
     </div>
     <p class="count"><b id="count">0</b> usciti su 90</p>
-    <p class="remote" id="remote" hidden></p>
   </aside>
   <div class="offline" id="offline" hidden>Connessione persa, sto riprovando…</div>
 
@@ -142,8 +141,13 @@
 
   let shown // last number on screen; undefined until the first update
 
-  function render(numbers) {
+  let state = { numbers: [], paired: false }
+  let revealUntil = 0 // the code can be shown again for a while, by clicking the ball
+
+  function render(numbers = state.numbers, paired = state.paired) {
+    state = { numbers, paired }
     const last = numbers.at(-1)
+    const showCode = !paired || Date.now() < revealUntil
     const isNew = shown !== undefined && last !== undefined && last !== shown
 
     cells.forEach((cell, n) => {
@@ -153,12 +157,12 @@
     })
 
     const big = $('big')
-    big.classList.toggle('empty', last === undefined)
-    big.classList.toggle('code', last === undefined)
-    if (last === undefined) {
+    big.classList.toggle('empty', showCode || last === undefined)
+    big.classList.toggle('code', showCode)
+    if (showCode) {
       big.innerHTML = `<span><small>Codice controller</small>${code.slice(0, 3)} ${code.slice(3)}</span>`
     } else {
-      big.textContent = last
+      big.textContent = last ?? ''
     }
     if (isNew) {
       big.classList.remove('pop')
@@ -175,8 +179,6 @@
     }))
 
     $('count').textContent = numbers.length
-    $('remote').hidden = numbers.length > 0
-    $('remote').textContent = `Sul telefono apri ${location.host}, scegli Controller e digita il codice`
     shown = last ?? null
   }
 
@@ -206,11 +208,20 @@
       return
     }
     watchGame(code, {
-      onState: (numbers) => (numbers ? render(numbers) : location.reload()),
+      onState: (numbers, paired) => (numbers ? render(numbers, paired) : location.reload()),
       onOnline: setOnline,
     })
   }
   start()
+
+  // To connect another phone: click the ball (or press C) to see the code for 20 seconds.
+  function reveal() {
+    revealUntil = Date.now() + 20_000
+    render()
+    setTimeout(render, 20_100)
+  }
+  $('big').onclick = reveal
+  addEventListener('keydown', (event) => { if (event.key.toLowerCase() === 'c') reveal() })
 
   // Keep the screen on (needs https or localhost).
   async function stayAwake() {

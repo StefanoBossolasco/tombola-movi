@@ -83,10 +83,10 @@
     <button id="back" aria-label="Cancella cifra">⌫</button><button>0</button><button id="ok"></button>
   </div>
 
-  <p class="account" id="account" hidden>Partita <span id="code"></span> · <button id="logout">Cambia tabellone</button></p>
+  <p class="account" id="account" hidden>Codice <span id="code"></span> · <button id="logout">Cambia tabellone</button></p>
 
 <script type="module">
-  import { change, gameExists, watchGame } from '/firebase.js'
+  import { change, gameExists, markPaired, watchGame } from '/firebase.js'
 
   const $ = (id) => document.getElementById(id)
 
@@ -148,6 +148,7 @@
       const tried = typed
       await run(async () => {
         if (!(await gameExists(tried))) throw new Error('Codice sbagliato, controlla il tabellone')
+        await markPaired(tried)
       }) && pair(tried)
       typed = ''
       return render()

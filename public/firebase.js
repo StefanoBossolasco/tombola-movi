@@ -1,9 +1,10 @@
 // Live game state in Firestore, in the same Firebase project as DashboardMovi.
 // Each game is the document tombola/{code}: whoever knows the 6-digit code can
-// read and change it (see firestore.rules).
+// read and change it (see firestore.rules). The board creates it with numbers
+// only; updatedAt appears once a controller has connected or changed it.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js'
 import {
-  doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp,
+  doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, updateDoc,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js'
 import { apply } from './game.js'
 
@@ -35,7 +36,7 @@ export async function createGame() {
     const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0')
     const created = await withTimeout(runTransaction(db, async (tx) => {
       if ((await tx.get(gameRef(code))).exists()) return false
-      tx.set(gameRef(code), { numbers: [], updatedAt: serverTimestamp() })
+      tx.set(gameRef(code), { numbers: [] })
       return true
     }))
     if (created) return code
@@ -46,12 +47,17 @@ export async function gameExists(code) {
   return (await withTimeout(getDoc(gameRef(code)))).exists()
 }
 
-/** Calls onState(numbers or null if the game is gone) and onOnline(bool) on every change. */
+/** Tells the board that a controller is connected, so it can hide the code. */
+export function markPaired(code) {
+  return withTimeout(updateDoc(gameRef(code), { updatedAt: serverTimestamp() }))
+}
+
+/** Calls onState(numbers, paired) or onState(null) if the game is gone, and onOnline(bool). */
 export function watchGame(code, { onState, onOnline }) {
   let stopped = false
   let unsubscribe = onSnapshot(gameRef(code), { includeMetadataChanges: true }, (snap) => {
     onOnline(!snap.metadata.fromCache)
-    if (snap.exists()) onState(snap.data().numbers)
+    if (snap.exists()) onState(snap.data().numbers, 'updatedAt' in snap.data())
     else if (!snap.metadata.fromCache) onState(null) // only the server can say it is gone
   }, (error) => {
     // A failed listener stops for good: start a new one after a pause.
