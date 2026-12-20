@@ -7,8 +7,7 @@ Apri il sito e scegli:
 - **Tabellone** sul computer collegato al proiettore, a schermo intero. Mostra i 90 numeri, gli ultimi 5 usciti e, finché
   nessun telefono è collegato, il codice di 6 cifre.
 - **Controller** sul telefono: digita il codice del tabellone e premi Collega. Da lì il codice si vede solo in fondo al
-  controller. Per rivederlo sul tabellone (per esempio per collegare un altro telefono) clicca sul cerchio grande o
-  premi C: resta visibile 20 secondi.
+  controller. Sul tabellone si mostra e si nasconde cliccando il logo Movi.
 
 Ricaricare la pagina non perde nulla: il tabellone tiene il suo codice e il telefono resta collegato.
 

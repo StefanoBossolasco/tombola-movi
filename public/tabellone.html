@@ -80,7 +80,8 @@
 
   .count { font-size: min(2vw, 3.6vh); color: var(--mist); }
   .count b { color: var(--gold); font-size: 1.5em; font-weight: 800; }
-  .big { cursor: pointer; }
+  #logo { padding: 0; border: 0; background: none; cursor: pointer; }
+  #logo:focus-visible { outline: 3px solid var(--gold); outline-offset: 6px; }
   .offline {
     position: fixed; inset: auto 0 0; padding: 1.2vh;
     background: var(--gold); color: var(--ink);
@@ -95,7 +96,7 @@
   @media (max-aspect-ratio: 1) {
     body { grid-template: auto minmax(0, 1fr) / 1fr; gap: 2vh; }
     aside { order: -1; }
-    .logo, h1 { display: none; }
+    h1 { display: none; }
     .last-area { grid-auto-flow: column; align-items: center; gap: 4vw; }
     .big { width: 26vw; font-size: 15vw; }
     .previous li { width: 12vw; font-size: 6.6vw; }
@@ -107,7 +108,7 @@
 <body>
   <main class="board-area"><div class="board" id="board"></div></main>
   <aside>
-    <span class="logo" role="img" aria-label="Movimento Giovanile"></span>
+    <button id="logo" aria-label="Mostra o nascondi il codice"><span class="logo"></span></button>
     <h1>Tombola di Natale</h1>
     <div class="last-area">
       <div class="big empty" id="big" aria-live="polite"></div>
@@ -141,13 +142,15 @@
 
   let shown // last number on screen; undefined until the first update
 
-  let state = { numbers: [], paired: false }
-  let revealUntil = 0 // the code can be shown again for a while, by clicking the ball
+  let state = { numbers: [], paired: undefined }
+  let codeShown = false
 
   function render(numbers = state.numbers, paired = state.paired) {
-    state = { numbers, paired }
     const last = numbers.at(-1)
-    const showCode = !paired || Date.now() < revealUntil
+    // Show the code for a new game, hide it when a phone connects or a number comes out.
+    if (paired !== state.paired) codeShown = !paired
+    if (last !== undefined && last !== state.numbers.at(-1)) codeShown = false
+    state = { numbers, paired }
     const isNew = shown !== undefined && last !== undefined && last !== shown
 
     cells.forEach((cell, n) => {
@@ -157,9 +160,9 @@
     })
 
     const big = $('big')
-    big.classList.toggle('empty', showCode || last === undefined)
-    big.classList.toggle('code', showCode)
-    if (showCode) {
+    big.classList.toggle('empty', codeShown || last === undefined)
+    big.classList.toggle('code', codeShown)
+    if (codeShown) {
       big.innerHTML = `<span><small>Codice controller</small>${code.slice(0, 3)} ${code.slice(3)}</span>`
     } else {
       big.textContent = last ?? ''
@@ -214,14 +217,12 @@
   }
   start()
 
-  // To connect another phone: click the ball (or press C) to see the code for 20 seconds.
-  function reveal() {
-    revealUntil = Date.now() + 20_000
+  // Clicking the logo shows the code, clicking it again hides it.
+  $('logo').onclick = () => {
+    if (!code) return // still connecting
+    codeShown = !codeShown
     render()
-    setTimeout(render, 20_100)
   }
-  $('big').onclick = reveal
-  addEventListener('keydown', (event) => { if (event.key.toLowerCase() === 'c') reveal() })
 
   // Keep the screen on (needs https or localhost).
   async function stayAwake() {
